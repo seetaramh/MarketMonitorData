@@ -1,0 +1,66 @@
+import requests
+import time
+from datetime import datetime
+
+# Your deployed Apps Script web app base URL
+BASE_URL = 'https://script.google.com/macros/s/YOUR_WEB_APP_ID/exec'
+
+# Utility: call a function via HTTP GET with parameters
+def call_apps_script(action, params):
+    params_with_action = {'action': action}
+    params_with_action.update(params)
+    response = requests.get(BASE_URL, params=params_with_action)
+    response.raise_for_status()  # Raise exception on HTTP errors
+    return response.json()
+
+
+def main():
+    filename = "GubbiPBMarketMonitor"
+    sheetStockUniverse = "750StockUniverse"
+    sheetMarketBreadth = "MarketBreadthDaily"
+    wait_interval_sec = 30
+
+    # Dates formatted as MM/dd/yyyy strings (as your Apps Script expects)
+    start_date_str = "09/09/2025"
+    end_date_str = "09/10/2025"
+
+    # 1. Call getValidTradingDates to get trading dates array
+    trading_dates = call_apps_script('getValidTradingDates',
+                                     {'startDate': start_date_str, 'endDate': end_date_str})
+
+    # 2. Get last row number in MarketBreadthDaily column 2 (index)
+    last_row = call_apps_script('getLastDateRowInColumn2',
+                                {'filename': filename, 'sheetName': sheetMarketBreadth})
+    last_row_num = last_row + 1
+
+    # 3. Loop over trading dates and call update, wait, copy functions
+    for date_str in trading_dates:
+        # Update MB Date
+        call_apps_script('updateMBDate', {
+            'filename': filename,
+            'newDateToBeUpdated': date_str,
+            'sheetName': sheetMarketBreadth
+        })
+
+        # Wait for loading to complete (polling done in Apps Script)
+        call_apps_script('waitForLoadingToComplete', {
+            'filename': filename,
+            'sheetName': sheetStockUniverse
+        })
+
+        # Wait interval (sleep)
+        time.sleep(wait_interval_sec)
+
+        # Copy row data to given range
+        to_range = f"B{last_row_num}:Q{last_row_num}"
+        call_apps_script('copyRowDataToGivenRange', {
+            'filename': filename,
+            'sheetName': sheetMarketBreadth,
+            'fromRange': "B5:Q5",
+            'toRange': to_range
+        })
+
+        last_row_num += 1
+
+if __name__ == "__main__":
+    main()
